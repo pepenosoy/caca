@@ -48,8 +48,8 @@
 
     <div id="killFeed" class="absolute top-24 right-6 z-10 flex flex-col gap-1 items-end pointer-events-none w-64"></div>
 
-    <!-- PANEL ADMIN FLOTANTE -->
-    <div id="adminPanel" class="hidden absolute top-20 right-6 z-50 hud-panel p-4 rounded-xl border-pink-500/80 w-72 bg-black/95 backdrop-blur-md pointer-events-auto shadow-[0_0_35px_rgba(236,72,153,0.5)] max-h-[85vh] overflow-y-auto">
+    <!-- PANEL ADMIN FLOTANTE (Posicionado a la izquierda para no estorbar el killfeed) -->
+    <div id="adminPanel" class="hidden absolute top-48 left-6 z-50 hud-panel p-4 rounded-xl border-pink-500/80 w-72 bg-black/95 backdrop-blur-md pointer-events-auto shadow-[0_0_35px_rgba(236,72,153,0.5)] max-h-[85vh] overflow-y-auto">
         <div class="text-pink-400 font-black text-xs mb-3 flex justify-between items-center border-b border-pink-500/40 pb-1.5">
             <span><i class="fa-solid fa-user-gear mr-1"></i> PANEL ADMIN [F2]</span>
             <span class="text-[9px] bg-pink-950 text-pink-300 font-mono px-1 rounded border border-pink-800">queque6767</span>
@@ -127,7 +127,7 @@
                     <div><span class="text-yellow-400 font-bold">F:</span> Parry</div>
                     <div><span class="text-yellow-400 font-bold">1-7:</span> Cambiar Arma</div>
                     <div><span class="text-yellow-400 font-bold">Click Izq:</span> Atacar</div>
-                    <div><span class="text-yellow-400 font-bold">Click Der:</span> Parry</div>
+                    <div><span class="text-yellow-400 font-bold">Click Der:</span> Parry / Moneda</div>
                     <div><span class="text-yellow-400 font-bold">Q:</span> Curar (Far Cry)</div>
                     <div><span class="text-yellow-400 font-bold">R:</span> Reiniciar Ronda</div>
                     <div><span class="text-yellow-400 font-bold">T:</span> Liberar Mouse</div>
@@ -355,6 +355,8 @@
         let isJugador1 = false;
 
         let lastShotTime = 0;
+        let lastCoinTossTime = 0; // NUEVO: Cooldown de la moneda
+        
         // Índices: 0 Escopeta, 1 Marksman, 2 Brazo Melee, 3 Raygun, 4 Hoja Rugiente, 5 Tubería, 6 Admin OP
         const weaponCooldowns = [700, 350, 200, 80, 320, 580, 50]; 
 
@@ -1122,7 +1124,7 @@
                     const spreadDir = dir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.18, (Math.random() - 0.5) * 0.18, (Math.random() - 0.5) * 0.18)).normalize();
                     spawnShotgunPellet(startPos, spreadDir);
                 }
-            } else if (player.activeWeapon === 1) { // Marksman
+            } else if (player.activeWeapon === 1) { // Marksman (Ajustado a 20 de daño)
                 playShootSFX(1);
                 let hitCoin = null;
                 if (activeCoins.length > 0) {
@@ -1145,7 +1147,7 @@
                     if (closestEnemyId) {
                         const enemyPos = remotePlayers3D[closestEnemyId].mesh.position.clone().add(new THREE.Vector3(0, 1, 0));
                         createLaserTracer(hitCoin.position, enemyPos, 0xfacc15);
-                        sendHitToPlayer(closestEnemyId, 60);
+                        sendHitToPlayer(closestEnemyId, 20); // MODIFICADO: 20 de daño al rebotar
                         showHitMarker();
                     }
                 } else {
@@ -1155,7 +1157,7 @@
                     if (intersects.length > 0) {
                         endPos = intersects[0].point;
                         if (intersects[0].object.userData?.playerId) {
-                            sendHitToPlayer(intersects[0].object.userData.playerId, 35);
+                            sendHitToPlayer(intersects[0].object.userData.playerId, 20); // MODIFICADO: 20 de daño directo
                             showHitMarker();
                         }
                     }
@@ -1176,7 +1178,7 @@
                     }
                 }
                 createLaserTracer(startPos, endPos, 0x06b6d4);
-            } else if (player.activeWeapon === 4) { // ARMA 5: HOJA RUGIENTE
+            } else if (player.activeWeapon === 4) { // HOJA RUGIENTE
                 playKnifeSFX();
                 triggerKnifeSwingAnimation();
                 raycaster.set(cameraHolder.position, dir);
@@ -1191,7 +1193,7 @@
                         showStyleText("¡TAJADA MORTAL!", "text-orange-500");
                     }
                 }
-            } else if (player.activeWeapon === 5) { // ARMA 6: TUBERÍA
+            } else if (player.activeWeapon === 5) { // TUBERÍA
                 playPipeSFX();
                 triggerPipeSwingAnimation();
                 raycaster.set(cameraHolder.position, dir);
@@ -1206,7 +1208,7 @@
                         showStyleText("¡TUBERAZO PESADO!", "text-gray-300");
                     }
                 }
-            } else if (player.activeWeapon === 6 && isAdmin) { // ARMA 7: ADMIN OP
+            } else if (player.activeWeapon === 6 && isAdmin) { // ADMIN OP
                 playShootSFX(6);
                 raycaster.set(cameraHolder.position, dir);
                 const intersects = raycaster.intersectObjects(targets);
@@ -1389,8 +1391,11 @@
                 if (isAdmin) {
                     const p = document.getElementById('adminPanel');
                     p.classList.toggle('hidden');
-                    if (!p.classList.contains('hidden') && document.pointerLockElement) {
-                        document.exitPointerLock();
+                    // MODIFICADO: Bloquea y libera el puntero según el estado del panel
+                    if (!p.classList.contains('hidden')) {
+                        if (document.pointerLockElement) document.exitPointerLock();
+                    } else {
+                        if (window.gameState === 'PLAYING') document.body.requestPointerLock();
                     }
                 }
             }
@@ -1436,7 +1441,14 @@
                     if (e.button === 0) { isMouseDown = true; shootWeapon(); }
                     else if (e.button === 2) {
                         if (player.activeWeapon === 0) executeParryAbility();
-                        else if (player.activeWeapon === 1) tossCoin();
+                        else if (player.activeWeapon === 1) {
+                            // MODIFICADO: Cooldown de 2 segundos (2000 ms) para lanzar la moneda
+                            const now = performance.now();
+                            if (now - lastCoinTossTime >= 2000) {
+                                tossCoin();
+                                lastCoinTossTime = now;
+                            }
+                        }
                         else if (player.activeWeapon === 2) executeParryAbility();
                     }
                 }
